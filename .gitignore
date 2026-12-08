@@ -1,0 +1,22 @@
+# Carpetas que no se suben
+Examen1/
+acoustic-recommendation/
+
+# Datasets pesados (>50 MB)
+p4_NN_Hopfield/train.csv
+
+# Archivos temporales
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+
+# Versiones anteriores / borradores (se conservan solo en local)
+p3_knn/p03.ipynb
+p3_knn/knn.ipynb
+p3_knn/knn_cld.ipynb
+p3_knn/notas.txt
+p4_NN_Hopfield/p04_NN_Hopfield.ipynb
+p4_NN_Hopfield/sugerencias_revision.txt
+p4_NN_Hopfield/celda_estabilidad_energia.txt
