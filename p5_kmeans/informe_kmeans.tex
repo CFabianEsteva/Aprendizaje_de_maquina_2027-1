@@ -1,0 +1,182 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.6em}
+\setlength{\parindent}{0pt}
+
+\title{Práctica de laboratorio: implementación de K-Means desde cero}
+\author{Aprendizaje Automático / Inteligencia Artificial}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Introducción}
+
+En esta práctica implementé el algoritmo K-Means (algoritmo de Lloyd) y las métricas para evaluarlo sin etiquetas, y los probé en dos conjuntos de datos: uno sintético en dos dimensiones y el conjunto Iris. Los cálculos se hicieron solo con \texttt{numpy} y las gráficas solo con \texttt{matplotlib}. De scikit-learn usé únicamente la función que carga Iris. El código completo está en el cuaderno \texttt{KMeans\_From\_Scratch.ipynb}.
+
+\section*{Implementación}
+
+La distancia entre un punto $x_i$ y un centroide $c_k$ es la euclidiana,
+\[
+d(x_i,c_k)=\sqrt{\sum_{j=1}^{D}(x_{i,j}-c_{k,j})^2},
+\]
+y se calcula para todos los pares con operaciones vectorizadas.
+
+El algoritmo alterna dos pasos. En la asignación cada punto va al centroide más cercano, $c_i=\arg\min_k\|x_i-\mu_k\|$. En la actualización cada centroide pasa a ser la media de sus puntos,
+\[
+\mu_k=\frac{1}{|S_k|}\sum_{x\in S_k}x.
+\]
+La inicialización puede ser manual, con centroides elegidos por el usuario, o aleatoria, eligiendo $K$ observaciones sin reemplazo con una semilla fija. Si un clúster queda vacío, su centroide se reubica en una observación al azar. El ciclo se detiene cuando el desplazamiento máximo de los centroides es menor que $\epsilon=10^{-4}$, cuando ningún punto cambia de clúster o cuando se llega al número máximo de iteraciones.
+
+Para evaluar los agrupamientos usé la inercia
+\[
+\mathrm{WCSS}=\sum_{k=1}^{K}\sum_{x_i\in S_k}\|x_i-\mu_k\|^2
+\]
+y el coeficiente de silueta
+\[
+s(i)=\frac{b(i)-a(i)}{\max\{a(i),b(i)\}},
+\]
+donde $a(i)$ es la distancia media de $x_i$ a los demás puntos de su clúster y $b(i)$ la distancia media al clúster vecino más cercano. La silueta global es el promedio de $s(i)$ y, si un clúster tiene un solo punto, se toma $s(i)=0$. La programé de dos formas, una con bucles que sigue la definición y otra vectorizada, y ambas dan los mismos valores.
+
+Como el resultado depende de la inicialización, para las curvas del codo y de la silueta usé, para cada $K$, el mejor de 10 ajustes aleatorios, es decir, el de menor WCSS. El codo se detectó automáticamente como el punto de la curva más alejado de la recta que une el primer y el último valor.
+
+\section*{Validación con los apuntes}
+
+Probé el código con el ejemplo de los 6 clientes de los apuntes, con $K=2$ y centroides iniciales $(1,1)$ y $(5,7)$. Los centroides de la primera iteración, los valores de $s(i)$ y las siluetas de las particiones de los apuntes coinciden. Encontré tres diferencias: la WCSS para $K=1$ es 106.67 y no 105.33, el mínimo para $K=4$ es 2.00 y no 3.00, y la partición de $K=2$ del ejemplo, con WCSS de 21.33, es un mínimo local, porque separar $\{P_1,\dots,P_4\}$ de $\{P_5,P_6\}$ da 18.50. Los valores esperados salen de enumerar todas las particiones en grupos contiguos.
+
+\section*{Dataset sintético}
+
+Generé 105 puntos, 35 por grupo, con distribuciones normales de $\sigma=0.45$ y medias $(2.5,3.0)$, $(5.5,7.5)$ y $(8.5,3.0)$.
+
+\subsection*{Inicialización manual}
+
+Con los centroides iniciales $(1,1)$, $(5,5)$ y $(9,5)$, cada uno queda más cerca de un grupo distinto. La Figura~\ref{fig:buena} muestra la evolución. El algoritmo converge en tres iteraciones: la WCSS baja de 184.43 a 32.95 entre la primera y la segunda, y en la tercera los centroides ya no se mueven. Cada centroide queda en el centro de uno de los grupos y los tres clústeres tienen 35 puntos.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figuras/evolucion_adecuada.png}
+  \caption{Iteraciones con la inicialización manual adecuada. Las líneas discontinuas son las fronteras de Voronoi de los centroides que definieron cada asignación, y las flechas indican su desplazamiento.}
+  \label{fig:buena}
+\end{figure}
+
+Con dos centroides iniciales en el primer grupo, $(2,3)$ y $(3,3)$, y el tercero entre los otros dos, $(7,5)$, el resultado es distinto (Figura~\ref{fig:mala}). El primer grupo queda dividido entre dos centroides y el tercero abarca los otros dos grupos. Las fronteras casi no cambian entre iteraciones y la WCSS solo baja de 529.14 a 528.60. El algoritmo se detiene en un mínimo local, con clústeres de 17, 18 y 70 puntos y una WCSS unas 16 veces mayor que la anterior.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figuras/evolucion_deficiente.png}
+  \caption{Iteraciones con la inicialización manual deficiente.}
+  \label{fig:mala}
+\end{figure}
+
+\subsection*{Convergencia y clústeres vacíos}
+
+Verifiqué que la WCSS no aumente entre iteraciones en las tres ejecuciones, dos con centroides manuales y una con inicialización aleatoria de semilla 7 (Figura~\ref{fig:conv}). Como se espera del algoritmo de Lloyd, la WCSS no aumentó en ninguna iteración. También probé un centroide inicial en $(100,100)$, donde ningún punto queda asignado. El clúster quedó vacío en la primera iteración, el centroide se reubicó en un punto de los datos y la ejecución terminó con la misma WCSS que la inicialización adecuada.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figuras/convergencia.png}
+  \caption{WCSS en cada iteración para tres inicializaciones, en escala logarítmica.}
+  \label{fig:conv}
+\end{figure}
+
+\subsection*{Sensibilidad a la semilla}
+
+Ajusté el modelo con 200 semillas aleatorias (Figura~\ref{fig:semillas}). El mínimo, con WCSS de 32.95, se alcanzó con 164 semillas. Las demás terminaron en mínimos locales con WCSS entre 519 y 638, lo que probablemente ocurre cuando dos centroides iniciales caen en el mismo grupo.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth]{figuras/semillas.png}
+  \caption{WCSS final según la semilla de inicialización. En verde, las ejecuciones que llegaron al mínimo.}
+  \label{fig:semillas}
+\end{figure}
+
+\subsection*{Codo y silueta}
+
+La Figura~\ref{fig:codosint} muestra el codo para $K$ de 1 a 6 y la silueta para $K$ de 2 a 5. El codo aparece en $K=3$: la WCSS cae de 524.52 con $K=2$ a 32.95 con $K=3$ y después baja poco. La silueta también es máxima en $K=3$, con 0.865, así que ambos criterios coinciden con los tres grupos que generé.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/codo_silueta_sintetico.png}
+  \caption{Método del codo y silueta global en el dataset sintético.}
+  \label{fig:codosint}
+\end{figure}
+
+\section*{Dataset Iris}
+
+Cargué Iris y usé solo sus 4 atributos numéricos, que estandaricé con $z=(x-\bar{x})/\sigma$ para que ninguno domine por su escala. La especie no se usó para entrenar, solo para comparar al final.
+
+\subsection*{Codo y silueta}
+
+En la Figura~\ref{fig:codoiris} el detector marca $K=2$ y la silueta es mayor con $K=2$ que con $K=3$. Sin embargo, la curva del codo tiene otro cambio de pendiente más suave en $K=3$, por lo que el codo por sí solo no deja un valor claro de $K$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/codo_silueta_iris.png}
+  \caption{Método del codo y silueta global en Iris estandarizado.}
+  \label{fig:codoiris}
+\end{figure}
+
+\subsection*{Comparación con las especies}
+
+La Tabla~\ref{tab:cont} cruza los clústeres con las especies reales. La pureza es la fracción de puntos que pertenecen a la especie mayoritaria de su clúster. Para ver los 4 atributos a la vez los proyecté a dos componentes principales, calculados con la descomposición SVD de \texttt{numpy} (Figura~\ref{fig:pca}).
+
+\begin{table}[H]
+  \centering
+  \caption{Clústeres frente a especies reales.}
+  \label{tab:cont}
+  \begin{tabular}{llrrrr}
+    \toprule
+    $K$ & Clúster & Setosa & Versicolor & Virginica & Pureza \\
+    \midrule
+    2 & 0 & 50 & 0  & 0  & \multirow{2}{*}{0.667} \\
+      & 1 & 0  & 50 & 50 & \\
+    \midrule
+    3 & 0 & 50 & 0  & 0  & \multirow{3}{*}{0.833} \\
+      & 1 & 0  & 39 & 14 & \\
+      & 2 & 0  & 11 & 36 & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/pca_iris.png}
+  \caption{Iris proyectado a dos componentes principales. De izquierda a derecha, especies reales y agrupamientos con $K=2$ y $K=3$.}
+  \label{fig:pca}
+\end{figure}
+
+Con $K=3$ los 50 ejemplares de setosa quedan juntos en un clúster. Versicolor y virginica se mezclan: 11 versicolor cayeron en el clúster de virginica y 14 virginica en el de versicolor. Con $K=2$ el clúster grande junta las dos especies y la pureza baja a 0.667. Las dos componentes principales retienen el 95.8\,\% de la varianza, y en la proyección se ve el mismo solapamiento entre versicolor y virginica.
+
+\section*{Conclusiones}
+
+\subsection*{Comportamiento del algoritmo}
+
+La implementación reprodujo los cálculos de los apuntes y, en las ejecuciones que verifiqué, la WCSS nunca aumentó de una iteración a la siguiente, lo cual es esperable porque cada paso de Lloyd minimiza la función objetivo con la otra parte fija. En los datos sintéticos el algoritmo convergió en pocas iteraciones y el manejo de clústeres vacíos funcionó en la prueba con un centroide inicial muy lejano. En todas mis ejecuciones el algoritmo se detuvo, pero observé que detenerse no implica haber llegado al mejor agrupamiento.
+
+\subsection*{Influencia de la inicialización}
+
+Lo que más pesó en los resultados fue la inicialización. Con centroides iniciales mal repartidos el algoritmo se quedó en un mínimo local con una WCSS unas 16 veces mayor que la mínima, y las fronteras de Voronoi muestran la razón: dos centroides se reparten un grupo y el tercero cubre los otros dos, y ninguna iteración corrige esa división. Con inicialización aleatoria, aproximadamente una de cada cinco semillas terminó en un mínimo local aun con tres grupos bien separados. Por eso considero necesario repetir el ajuste con varias semillas y conservar el de menor WCSS, como hice para el codo y la silueta. Una inicialización que reparta mejor los centroides, como K-Means++, sería otra opción, aunque no la implementé.
+
+\subsection*{Comparación entre los dos conjuntos de datos}
+
+En los datos sintéticos el codo y la silueta coinciden en $K=3$ y el agrupamiento corresponde a los grupos que generé. En Iris el resultado es menos claro: la silueta y el detector de codo favorecen $K=2$, porque setosa está muy separada y versicolor y virginica se solapan. Con $K=3$ setosa queda aislada, pero 25 de las 100 flores de las otras dos especies terminan en el clúster de la otra. Esto permite concluir que las métricas internas miden la geometría de los datos y no las categorías reales, y que tanto $K=2$ como $K=3$ son defendibles según se priorice la separación entre grupos o el conocimiento previo de las tres especies.
+
+Creo que esto se relaciona con las limitaciones del método. K-Means supone clústeres compactos y de tamaño parecido, separa con fronteras rectas entre centroides, es sensible a valores atípicos y a la escala de las variables, y requiere fijar $K$ de antemano. Es razonable que, con estas restricciones, no logre separar bien dos especies cuyos atributos se traslapan, aunque no probé otros métodos para confirmarlo.
+
+\end{document}
